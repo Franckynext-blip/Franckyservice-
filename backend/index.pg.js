@@ -104,6 +104,29 @@ app.get('/api/health', async (req, res) => {
   }
 });
 
+// Catalogue public : uniquement les prestataires approuvés
+app.get('/api/providers', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT id, "fullName", phone, email, profession,
+             city, area, description, price
+      FROM providers
+      WHERE status = 'approved'
+      ORDER BY id DESC
+    `);
+
+    res.json({
+      ok: true,
+      providers: result.rows
+    });
+  } catch (error) {
+    console.error('Erreur catalogue prestataires:', error.message);
+    res.status(500).json({
+      error: 'Impossible de charger les prestataires.'
+    });
+  }
+});
+
 // Inscription publique des prestataires
 app.post('/api/providers', async (req, res) => {
   const {
