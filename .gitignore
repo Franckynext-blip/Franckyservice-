@@ -10,3 +10,5 @@ dist-ssr/
 *.backup
 *.sqlite*
 backend/data/
+app/src/*.backup*
+sauvegarde_avant_catalogue/

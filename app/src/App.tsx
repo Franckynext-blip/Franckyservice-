@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { API } from './api'
 import './App.css'
 import AdminPanel from './AdminPanel'
@@ -16,14 +16,66 @@ const categories = [
   { id: 'education', icon: '📚', fr: 'Éducation', ht: 'Edikasyon' },
 ]
 
-const services = [
-  { id: 1, category: 'repair', icon: '🔧', name: 'Plomberie', detail: 'Installation et réparation', location: 'Port-au-Prince', price: 'Sur devis' },
-  { id: 2, category: 'home', icon: '🧹', name: 'Nettoyage', detail: 'Entretien de maison', location: 'Croix-des-Bouquets', price: 'Sur devis' },
-  { id: 3, category: 'beauty', icon: '💇', name: 'Coiffure', detail: 'Coiffure à domicile', location: 'Delmas', price: 'Sur devis' },
-  { id: 4, category: 'tech', icon: '💻', name: 'Informatique', detail: 'Assistance et dépannage', location: 'Port-au-Prince', price: 'Sur devis' },
-  { id: 5, category: 'food', icon: '🍲', name: 'Cuisine', detail: 'Repas et services traiteur', location: 'Pétion-Ville', price: 'Sur devis' },
-  { id: 6, category: 'transport', icon: '🚗', name: 'Transport', detail: 'Déplacement et livraison', location: 'Tabarre', price: 'Sur devis' },
-]
+type PublicProvider = {
+  id: number
+  fullName: string
+  phone: string
+  profession: string
+  city: string
+  area?: string | null
+  description: string
+  price?: string | null
+}
+
+type Service = {
+  id: number
+  category: string
+  icon: string
+  name: string
+  detail: string
+  location: string
+  price: string
+  whatsappNumber: string
+}
+
+function getWhatsAppNumber(phone: string): string {
+  const digits = phone.replace(/\D/g, '')
+
+  if (digits.length === 8) return `509${digits}`
+  if (digits.length === 11 && digits.startsWith('509')) return digits
+  if (digits.length >= 11 && digits.length <= 15) return digits
+
+  return ''
+}
+
+function getServiceCategory(profession: string): string {
+  const value = profession.toLowerCase()
+
+  if (/plomb|électric|electric|mécan|mecan|construction|répar|repar/.test(value)) return 'repair'
+  if (/coiff|beaut|beauté|esthétique|esthetique/.test(value)) return 'beauty'
+  if (/cuisin|traiteur|restaur/.test(value)) return 'food'
+  if (/informatique|ordinateur|technologie/.test(value)) return 'tech'
+  if (/transport|livraison|chauffeur/.test(value)) return 'transport'
+  if (/éduc|educ|formation|cours/.test(value)) return 'education'
+  if (/nettoyage|ménage|menage|entretien/.test(value)) return 'home'
+
+  return 'all'
+}
+
+function getServiceIcon(category: string): string {
+  const icons: Record<string, string> = {
+    home: '🏠',
+    repair: '🔧',
+    beauty: '💇',
+    food: '🍲',
+    tech: '💻',
+    transport: '🚗',
+    education: '📚',
+    all: '⭐',
+  }
+
+  return icons[category] || '⭐'
+}
 
 function App() {
   const [language, setLanguage] = useState<Language>('fr')
@@ -33,8 +85,63 @@ function App() {
   const [formMessage, setFormMessage] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [adminOpen, setAdminOpen] = useState(false)
+  const [services, setServices] = useState<Service[]>([])
+  const [loadingServices, setLoadingServices] = useState(true)
+  const [catalogueMessage, setCatalogueMessage] = useState('')
 
   const ht = language === 'ht'
+
+  useEffect(() => {
+    let active = true
+
+    async function loadServices() {
+      try {
+        const response = await fetch(`${API}/providers`)
+        const data: { providers?: PublicProvider[]; error?: string } =
+          await response.json()
+
+        if (!response.ok) {
+          throw new Error(data.error || 'Impossible de charger les services.')
+        }
+
+        if (active) {
+          const publicServices = (data.providers || []).map((provider) => {
+            const serviceCategory = getServiceCategory(provider.profession)
+
+            return {
+              id: provider.id,
+              whatsappNumber: getWhatsAppNumber(provider.phone),
+              category: serviceCategory,
+              icon: getServiceIcon(serviceCategory),
+              name: provider.profession,
+              detail: provider.description,
+              location: [provider.city, provider.area]
+                .filter(Boolean)
+                .join(' · '),
+              price: provider.price || 'Sur devis',
+            }
+          })
+
+          setServices(publicServices)
+        }
+      } catch (error) {
+        console.error('Erreur catalogue:', error)
+        if (active) {
+          setCatalogueMessage(
+            'Impossible de charger les services. Vérifiez la connexion au serveur.'
+          )
+        }
+      } finally {
+        if (active) setLoadingServices(false)
+      }
+    }
+
+    void loadServices()
+
+    return () => {
+      active = false
+    }
+  }, [])
 
   const filteredServices = services.filter((service) => {
     const matchesCategory = category === 'all' || service.category === category
@@ -181,13 +288,35 @@ function App() {
                 </div>
                 <div className="service-bottom">
                   <span>{service.price}</span>
-                  <a href="#contact">{ht ? 'Kontakte' : 'Contacter'} ↗</a>
+                  {service.whatsappNumber ? (
+                    <a
+                      href={`https://wa.me/${service.whatsappNumber}?text=${encodeURIComponent(
+                        ht
+                          ? `Bonjou, mwen enterese nan sèvis ${service.name} ou a nan ${service.location}.`
+                          : `Bonjour, je suis intéressé(e) par votre service ${service.name} à ${service.location}.`
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {ht ? 'Kontakte' : 'Contacter'} ↗
+                    </a>
+                  ) : (
+                    <span>{ht ? 'Nimewo pa disponib' : 'Contact indisponible'}</span>
+                  )}
                 </div>
               </article>
             ))}
-            {filteredServices.length === 0 && (
+            {loadingServices && (
               <p className="empty-results">
-                {ht ? 'Pa gen sèvis ki koresponn ak rechèch ou a.' : 'Aucun service ne correspond à votre recherche.'}
+                {ht ? 'Sèvis yo ap chaje...' : 'Chargement des services...'}
+              </p>
+            )}
+            {!loadingServices && catalogueMessage && (
+              <p className="empty-results">{catalogueMessage}</p>
+            )}
+            {!loadingServices && !catalogueMessage && filteredServices.length === 0 && (
+              <p className="empty-results">
+                {ht ? 'Pa gen sèvis ki koresponn ak rechèch ou a.' : 'Aucun service disponible pour le moment.'}
               </p>
             )}
           </div>
